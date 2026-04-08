@@ -1,5 +1,11 @@
 # AREMS — ABC Real Estate Management System
 
+<img width="1919" height="1037" alt="web 1" src="https://github.com/user-attachments/assets/b65f349c-e140-47b1-9f0b-8d3a1fff200b" />
+<img width="1919" height="1033" alt="web 2" src="https://github.com/user-attachments/assets/575b8e82-8199-4bc2-a9dd-81a654bae572" />
+<img width="544" height="495" alt="case 1" src="https://github.com/user-attachments/assets/12e38d13-f595-40eb-a917-0e3d3f3247ed" />
+
+
+
 ## How to Run in VS Code
 
 ### Step 1 — Install VS Code
