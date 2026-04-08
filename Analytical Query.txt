@@ -1,0 +1,185 @@
+
+USE RealState_DB;
+show tables;
+
+# Analytical SQL Queries for AREMS
+
+
+# 1. Revenue Analysis by Project
+# This query calculates the total revenue generated from property sales for each project. It helps management understand which real estate projects are the most profitable and which locations generate the highest sales income.
+
+SELECT 
+    pp.Name AS Project_Name,
+    pp.Location,
+    SUM(t.TotalAmount) AS Total_Revenue,
+    COUNT(t.TransactionID) AS Total_Sales
+FROM Transaction t
+JOIN Property p ON t.PropertyID = p.PropertyID
+JOIN PropertyProject pp ON p.ProjectID = pp.ProjectID
+WHERE t.TransactionType = 'Sale'
+GROUP BY pp.ProjectID, pp.Name, pp.Location
+ORDER BY Total_Revenue DESC;
+
+## Report Insight
+# Managers can identify high-performing projects and locations where demand is strong.
+
+
+
+# 2. Top Performing Agents
+# This query identifies the agents who have closed the most deals and generated the highest revenue. It also calculates their commission based on the commission rate stored in the agent table.
+
+SELECT 
+    a.Name AS Agent_Name,
+    COUNT(t.TransactionID) AS Deals_Closed,
+    SUM(t.TotalAmount) AS Gross_Sales,
+    SUM(t.TotalAmount * (a.CommissionRate / 100)) AS Commission_Earned
+FROM Transaction t
+JOIN Agent a ON t.AgentID = a.AgentID
+GROUP BY a.AgentID, a.Name
+ORDER BY Gross_Sales DESC limit 5;
+
+## Report Insight
+# This report helps management **evaluate agent performance and calculate commissions accurately**.
+
+
+
+
+# 3. Real-Time Inventory Status per Project
+# This query provides a summary of property availability in each project, showing how many units are still available and how many have been sold.
+
+SELECT 
+    pp.Name AS Project_Name,
+    COUNT(CASE WHEN p.Status = 'Available' THEN 1 END) AS Units_Available,
+    COUNT(CASE WHEN p.Status = 'Sold' THEN 1 END) AS Units_Sold,
+    pp.TotalUnits AS Total_Project_Units
+FROM Property p
+JOIN PropertyProject pp ON p.ProjectID = pp.ProjectID
+GROUP BY pp.ProjectID, pp.Name, pp.TotalUnits limit 10;
+
+## Report Insight
+#This report helps managers monitor **current inventory and sales progress**.
+
+
+
+# 4. Client Outstanding Balance Report
+# This query compares the total property price with the payments made by the client to determine the remaining balance.
+
+SELECT 
+    c.Name AS Client_Name,
+    t.TransactionID,
+    t.TotalAmount AS Agreed_Price,
+    COALESCE(SUM(pay.Amount),0) AS Total_Paid,
+    (t.TotalAmount - COALESCE(SUM(pay.Amount),0)) AS Remaining_Balance
+FROM Transaction t
+JOIN Client c ON t.ClientID = c.ClientID
+LEFT JOIN Payment pay ON t.TransactionID = pay.TransactionID
+GROUP BY t.TransactionID, c.Name, t.TotalAmount
+HAVING Remaining_Balance > 0;
+
+#Report Insight
+#Finance departments can identify **clients who still owe payments**.
+
+
+
+# 5. Average Price per Square Foot by Location
+# This query calculates the average price per square foot of properties in different locations.
+
+SELECT 
+    pp.Location,
+    p.Type AS Property_Type,
+    AVG(p.Price / p.Size) AS Avg_Price_Per_Sqft
+FROM Property p
+JOIN PropertyProject pp ON p.ProjectID = pp.ProjectID
+GROUP BY pp.Location, p.Type;
+
+# Report Insight
+# Helps analyze market trends and property value differences between locations.
+
+
+# 6. Available Properties by Location
+# Shows the number of properties currently available in each city or location.
+
+SELECT 
+    pp.Location,
+    COUNT(p.PropertyID) AS Available_Properties
+FROM PropertyProject pp
+LEFT JOIN Property p 
+ON p.ProjectID = pp.ProjectID 
+AND p.Status = 'Available'
+GROUP BY pp.Location;
+
+# Report Insight
+# Useful for agents to quickly identify **where inventory is available**.
+
+
+
+# 7. Monthly Revenue Trend
+# This query tracks revenue generated each month from property transactions.
+
+SELECT 
+    YEAR(Date) AS Year,
+    MONTH(Date) AS Month,
+    SUM(TotalAmount) AS Monthly_Revenue
+FROM Transaction
+GROUP BY YEAR(Date), MONTH(Date)
+ORDER BY Year, Month;
+
+## Report Insight
+# Helps management analyze **seasonal trends and business performance over time**.
+
+
+
+# 8. Most Expensive Property Sold
+#Identifies the highest-value property transaction in the database.
+
+SELECT 
+    p.Title,
+    pp.Name AS Project,
+    t.TotalAmount
+FROM Transaction t
+JOIN Property p ON t.PropertyID = p.PropertyID
+JOIN PropertyProject pp ON p.ProjectID = pp.ProjectID
+ORDER BY t.TotalAmount DESC
+LIMIT 3;
+
+#Report Insight
+# Shows the largest deal closed by the company.
+
+
+
+# 9. Agent Ranking by Sales (Advanced)
+# Ranks agents according to the total revenue they generated.
+
+SELECT 
+    a.AgentID,
+    a.Name AS Agent_Name,
+    SUM(t.TotalAmount) AS Total_Sales,
+    RANK() OVER (ORDER BY SUM(t.TotalAmount) DESC) AS Sales_Rank
+FROM Agent a
+JOIN Transaction t ON a.AgentID = t.AgentID
+GROUP BY a.AgentID, a.Name;
+
+# Report Insight
+# Creates a sales leaderboard for agents.
+
+
+
+# 10. Project Sales Completion Percentage (Advanced)
+#Shows what percentage of properties in each project have been sold.
+
+SELECT 
+    pp.Name AS Project_Name,
+    pp.TotalUnits,
+    COUNT(CASE WHEN p.Status = 'Sold' THEN 1 END) AS Units_Sold,
+    ROUND(
+        (COUNT(CASE WHEN p.Status = 'Sold' THEN 1 END) * 100.0) / pp.TotalUnits,
+        2
+    ) AS Sales_Completion_Percentage
+FROM PropertyProject pp
+LEFT JOIN Property p ON pp.ProjectID = p.ProjectID
+GROUP BY pp.ProjectID, pp.Name, pp.TotalUnits;
+
+# Report Insight
+# Managers can track **project progress and sales performance**.
+
+

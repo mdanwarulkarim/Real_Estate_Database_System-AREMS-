@@ -1,0 +1,325 @@
+-- Create and select the database
+drop  database if exists RealState_DB;
+create database if not exists RealState_DB;
+CREATE DATABASE RealState_DB;
+USE RealState_DB;
+show tables;
+-- 1. PropertyProject Table
+CREATE TABLE PropertyProject (
+    ProjectID    INT PRIMARY KEY AUTO_INCREMENT,
+    Name         VARCHAR(100) NOT NULL,
+    Location     VARCHAR(100),
+    Developer    VARCHAR(100),
+    TotalUnits   INT
+);
+
+-- 2. Agent Table
+CREATE TABLE Agent (
+    AgentID        INT PRIMARY KEY AUTO_INCREMENT,
+    Name           VARCHAR(100) NOT NULL,
+    Phone          VARCHAR(15),
+    Email          VARCHAR(100) UNIQUE,
+    CommissionRate DECIMAL(5,2)
+);
+
+-- 3. Property Table
+CREATE TABLE Property (
+    PropertyID  INT PRIMARY KEY AUTO_INCREMENT,
+    ProjectID   INT,
+    Title       VARCHAR(100),
+    Type        ENUM('Apartment','Plot','Commercial'),
+    Price       DECIMAL(15,2) CHECK (Price > 0),
+    Size        INT,  -- in sqft
+    Status      ENUM('Available','Sold','Rented') DEFAULT 'Available',
+    AgentID     INT,
+    FOREIGN KEY (ProjectID) REFERENCES PropertyProject(ProjectID),
+    FOREIGN KEY (AgentID)   REFERENCES Agent(AgentID) ON DELETE SET NULL
+);
+
+-- 4. Client Table
+CREATE TABLE Client (
+    ClientID  INT PRIMARY KEY AUTO_INCREMENT,
+    Name      VARCHAR(100) NOT NULL,
+    Phone     VARCHAR(15),
+    Email     VARCHAR(100),
+    Address   TEXT
+);
+
+-- 5. Transaction Table
+-- NOTE: PropertyID is UNIQUE to enforce the 1:1 rule
+-- (one property = one finalized transaction)
+CREATE TABLE Transaction (
+    TransactionID   INT PRIMARY KEY AUTO_INCREMENT,
+    PropertyID      INT UNIQUE,
+    ClientID        INT,
+    AgentID         INT,
+    TransactionType ENUM('Sale','Rent'),
+    Date            DATE,
+    TotalAmount     DECIMAL(15,2),
+    FOREIGN KEY (PropertyID) REFERENCES Property(PropertyID),
+    FOREIGN KEY (ClientID)   REFERENCES Client(ClientID),
+    FOREIGN KEY (AgentID)    REFERENCES Agent(AgentID) ON DELETE SET NULL
+);
+
+-- 6. Payment Table
+CREATE TABLE Payment (
+    PaymentID     INT PRIMARY KEY AUTO_INCREMENT,
+    TransactionID INT,
+    PaymentDate   DATE,
+    Amount        DECIMAL(15,2),
+    PaymentMethod ENUM('Cash','Bank Transfer','Cheque'),
+    FOREIGN KEY (TransactionID) REFERENCES Transaction(TransactionID)
+);
+
+
+
+
+show tables;
+ SELECT 'Projects' , COUNT(*)  FROM PropertyProject;
+ SELECT 'Agents', COUNT(*) FROM Agent;
+ SELECT 'Properties', COUNT(*) FROM Property;
+ SELECT 'Clients', COUNT(*) FROM Client;
+ SELECT 'Transactions', COUNT(*) FROM Transaction;
+ SELECT 'Payments', COUNT(*) FROM Payment;
+ SELECT 'roles', COUNT(*) FROM roles;
+ SELECT 'users', COUNT(*) FROM users;
+ 
+ -- Role-Based Access Control (RBAC)
+ 
+ -- The RBAC system uses two tables (Roles and Users) to ensure that each person in the organization can only access and modify what their job role permits.
+ -- An Administrator can create tables, manage users, and run backups. A Manager can view all reports and transaction records but cannot modify schema. 
+ -- An Agent can only insert and update records directly tied to their own AgentID — they cannot see another agent's commission data or client list
+ -- Table for User Roles
+ 
+CREATE TABLE Roles (
+    RoleID   INT PRIMARY KEY AUTO_INCREMENT,
+    RoleName VARCHAR(50) NOT NULL UNIQUE
+);
+
+-- Table for System Users, linked to Agents where applicable
+CREATE TABLE Users (
+    UserID       INT PRIMARY KEY AUTO_INCREMENT,
+    Username     VARCHAR(50)  NOT NULL UNIQUE,
+    PasswordHash VARCHAR(255) NOT NULL,
+    RoleID       INT,
+    AgentID      INT NULL,   -- NULL for Admin and Manager accounts
+    LastLogin    DATETIME,
+    FOREIGN KEY (RoleID)  REFERENCES Roles(RoleID),
+    FOREIGN KEY (AgentID) REFERENCES Agent(AgentID) ON DELETE SET NULL
+);
+
+-- Insert the three default roles
+INSERT INTO Roles (RoleName) VALUES
+    ('Administrator'),
+    ('Manager'),
+    ('Agent');
+
+-- Example: Create an admin user and a field agent user
+INSERT INTO Users (Username, PasswordHash, RoleID, AgentID) VALUES
+('admin',       '$2b$12$hashedpassword1', 1, NULL),
+('rafiq.agent', '$2b$12$hashedpassword2', 3, 1);
+
+
+-- The following views give managers instant access to key business metrics without writing complex queries every time:
+
+-- View 1 — Monthly Revenue Summary
+CREATE VIEW vw_monthly_revenue AS
+SELECT
+    DATE_FORMAT(t.Date, '%Y-%m')   AS Month,
+    COUNT(t.TransactionID)         AS TotalDeals,
+    SUM(t.TotalAmount)             AS TotalRevenue,
+    t.TransactionType
+FROM Transaction t
+GROUP BY DATE_FORMAT(t.Date, '%Y-%m'), t.TransactionType
+ORDER BY Month DESC;
+
+-- View 2 — Agent Performance Report
+CREATE VIEW vw_agent_performance AS
+SELECT
+    a.AgentID,
+    a.Name                             AS AgentName,
+    COUNT(t.TransactionID)             AS TotalDeals,
+    SUM(t.TotalAmount)                 AS TotalSalesValue,
+    ROUND(
+        SUM(t.TotalAmount) * a.CommissionRate / 100,
+        2
+    )                  				AS TotalCommission
+FROM Agent a
+LEFT JOIN Transaction t ON a.AgentID = t.AgentID
+GROUP BY a.AgentID, a.Name, a.CommissionRate
+ORDER BY TotalSalesValue DESC;
+
+
+-- View 3 — Unsold Property Inventory
+CREATE VIEW vw_available_inventory AS
+SELECT
+    pp.Name           AS Project,
+    pp.Location,
+    p.PropertyID,
+    p.Title,
+    p.Type,
+    p.Price,
+    p.Size,
+    a.Name            AS ListingAgent
+FROM Property p
+JOIN PropertyProject pp ON p.ProjectID = pp.ProjectID
+LEFT JOIN Agent a       ON p.AgentID   = a.AgentID
+WHERE p.Status = 'Available'
+ORDER BY pp.Name, p.Price;
+
+
+
+
+-- Dummy Data for the SQL project --------
+
+
+-- PropertyProject — 20 Records
+INSERT INTO PropertyProject (Name, Location, Developer, TotalUnits) VALUES
+('Bashundhara Palace',  'Dhaka',        'ABC Dev',              50),
+('Bay View',            'Chattogram',    'Oceanic Properties',   30),
+('Sylhet Gardenia',     'Sylhet',        'NRB Builders',         45),
+('Purbachal Heights',   'Dhaka',         'Rajuk Partners',      100),
+('Green Valley',        'Gazipur',       'Eco Homes',            60),
+('Gulshan Residency',   'Dhaka',         'Luxury Living',        20),
+('Karnaphuli Tower',    'Chattogram',    'Port City Dev',        80),
+('Tea Estate Villas',   'Sylhet',        'Surma Group',          15),
+('Dhanmondi Square',    'Dhaka',         'Heritage Const',       25),
+('Uttara Horizon',      'Dhaka',         'Skyline Ltd',          40),
+('Chittagong Manor',    'Chattogram',    'Coastal Dev',          35),
+('Rajshahi Oasis',      'Rajshahi',      'Silk City Builders',   50),
+('Khulna Waterfront',   'Khulna',        'Delta Group',          40),
+('Barishal Enclave',    'Barishal',      'River View',           30),
+('Mymensingh Park',     'Mymensingh',    'Greenwood',            55),
+('Comilla Heritage',    'Comilla',       'Ancient City',         40),
+('Narayanganj Hub',     'Narayanganj',   'Industrial Dev',       70),
+('Savar Serenity',      'Savar',         'Peaceful Living',      50),
+('Cox''s Bazar Retreat','Cox''s Bazar',  'Tourist Home',         20),
+('Bogra Central',       'Bogra',         'North Bengal Ltd',     45);
+
+
+-- Agent — 20 Records
+INSERT INTO Agent (Name, Phone, Email, CommissionRate) VALUES
+('Anwar Karim',        '01711223344', 'anwar@realestate.com',   2.00),
+('Ehsan Haque',        '01811223344', 'ehsan@realestate.com',   1.50),
+('Murad Hossain',      '01911223344', 'murad@realestate.com',   2.50),
+('Zarin Authoi',       '01611223344', 'zarin@realestate.com',   1.80),
+('Rafiq Islam',        '01511223344', 'rafiq@realestate.com',   2.00),
+('Salma Begum',        '01311223344', 'salma@realestate.com',   1.20),
+('Tanvir Ahmed',       '01411223344', 'tanvir@realestate.com',  2.20),
+('Nadia Sultana',      '01211223344', 'nadia@realestate.com',   1.50),
+('Fahim Shakil',       '01111223344', 'fahim@realestate.com',   3.00),
+('Mitu Akter',         '01011223344', 'mitu@realestate.com',    2.10),
+('Arif Rahman',        '01722334455', 'arif@realestate.com',    1.90),
+('Kamal Uddin',        '01822334455', 'kamal@realestate.com',   2.40),
+('Sumaiya Khan',       '01922334455', 'sumaiya@realestate.com', 1.70),
+('Jashim Uddin',       '01622334455', 'jashim@realestate.com',  2.00),
+('Nasrin Jahan',       '01522334455', 'nasrin@realestate.com',  1.60),
+('Hassan Ali',         '01322334455', 'hassan@realestate.com',  2.30),
+('Farhana Mimi',       '01422334455', 'mimi@realestate.com',    1.40),
+('Sajid Khan',         '01222334455', 'sajid@realestate.com',   2.00),
+('Rasheda Chowdhury',  '01122334455', 'rasheda@realestate.com', 1.80),
+('Imtiaz Ahmed',       '01022334455', 'imtiaz@realestate.com',  2.50);
+
+
+-- Property — 20 Records
+INSERT INTO Property (ProjectID, Title, Type, Price, Size, Status, AgentID) VALUES
+(1,  'Luxury 3BHK A1',    'Apartment',  12500000.00,  1800, 'Available', 1),
+(1,  'Studio Unit B4',    'Apartment',   4500000.00,   650, 'Sold',      1),
+(2,  'Sea View Duplex',   'Apartment',  35000000.00,  3200, 'Available', 2),
+(3,  'Garden Plot 05',    'Plot',         8500000.00,  2400, 'Sold',      3),
+(4,  'North Block Plot',  'Plot',        12000000.00,  3600, 'Available', 4),
+(5,  'Warehouse Space',   'Commercial',  50000000.00, 10000, 'Available', 5),
+(6,  'Executive Suite',   'Apartment',   45000000.00,  2800, 'Rented',   6),
+(7,  'Main Road Shop',    'Commercial',  15000000.00,  1200, 'Sold',      7),
+(8,  'Hillside Villa',    'Apartment',   22000000.00,  2500, 'Available', 8),
+(9,  'Corner Apartment',  'Apartment',   18000000.00,  2100, 'Sold',      9),
+(10, 'Penthouse 12th',    'Apartment',   30000000.00,  3500, 'Available',10),
+(11, 'Beachside Land',    'Plot',         9000000.00,  1800, 'Sold',     11),
+(12, 'Silk City Plot',    'Plot',         6000000.00,  1500, 'Available',12),
+(13, 'River View Flat',   'Apartment',   11000000.00,  1600, 'Available',13),
+(14, 'Town Center Shop',  'Commercial',   7500000.00,   800, 'Sold',     14),
+(15, 'Parkside Home',     'Apartment',   13500000.00,  1900, 'Available',15),
+(16, 'Heritage Plot B',   'Plot',         5000000.00,  1200, 'Sold',     16),
+(17, 'Factory Floor',     'Commercial',  65000000.00, 15000, 'Available',17),
+(18, 'Gardenia Suite',    'Apartment',    9500000.00,  1400, 'Rented',   18),
+(19, 'Resort Plot',       'Plot',        20000000.00,  4000, 'Sold',     19);
+
+
+-- Client — 20 Records
+INSERT INTO Client (Name, Phone, Email, Address) VALUES
+('Rahim Uddin',      '01700111222', 'rahim@test.com',    'Dhanmondi, Dhaka'),
+('Karim Ali',        '01800111222', 'karim@test.com',    'Banani, Dhaka'),
+('Sultana Razia',    '01900111222', 'sultana@test.com',  'Chawkbazar, Chattogram'),
+('Jahid Hasan',      '01600111222', 'jahid@test.com',    'Zindabazar, Sylhet'),
+('Farid Ahmed',      '01500111222', 'farid@test.com',    'Mirpur, Dhaka'),
+('Momena Khatun',    '01300111222', 'momena@test.com',   'Khulshi, Chattogram'),
+('Sajid Iqbal',      '01400111222', 'sajid@test.com',    'Uttara, Dhaka'),
+('Laila Arjumand',   '01200111222', 'laila@test.com',    'Gulshan, Dhaka'),
+('Kamal Pasha',      '01100111222', 'kamal@test.com',    'Pahartali, Chattogram'),
+('Nusrat Jahan',     '01000111222', 'nusrat@test.com',   'Ambarkhana, Sylhet'),
+('Anisur Rahman',    '01733445566', 'anis@test.com',     'Rajshahi City'),
+('Barek Molla',      '01833445566', 'barek@test.com',    'Khulna Sadar'),
+('Amena Begum',      '01933445566', 'amena@test.com',    'Barishal Port'),
+('Sohail Tanvir',    '01633445566', 'sohail@test.com',   'Comilla Town'),
+('Rehana Akter',     '01533445566', 'rehana@test.com',   'Mymensingh City'),
+('Tariq Aziz',       '01333445566', 'tariq@test.com',    'Narayanganj'),
+('Shamsul Huda',     '01433445566', 'shamsul@test.com',  'Savar'),
+('Priya Roy',        '01233445566', 'priya@test.com',    'Cox''s Bazar'),
+('Mustafizur R.',    '01133445566', 'mustafiz@test.com', 'Bogra'),
+('Kader Khan',       '01033445566', 'kader@test.com',    'Jessore');
+
+
+-- Transaction — 20 Records
+-- Note: PropertyID is UNIQUE in the Transaction table. The INSERT order below respects all foreign key dependencies — agents and properties must already exist before transactions can reference them.
+
+INSERT INTO Transaction
+    (PropertyID, ClientID, AgentID, TransactionType, Date, TotalAmount)
+VALUES
+(2,  1,  1,  'Sale', '2026-01-10',  4500000.00),
+(4,  2,  3,  'Sale', '2026-01-15',  8500000.00),
+(7,  3,  7,  'Sale', '2026-01-20', 15000000.00),
+(10, 4,  9,  'Sale', '2026-02-05', 18000000.00),
+(12, 5,  11, 'Sale', '2026-02-10',  9000000.00),
+(15, 6,  14, 'Sale', '2026-02-15',  7500000.00),
+(17, 7,  16, 'Sale', '2026-02-20',  5000000.00),
+(20, 8,  19, 'Sale', '2026-03-01', 20000000.00),
+(6,  9,  6,  'Rent', '2026-01-05',   120000.00),
+(19, 10, 18, 'Rent', '2026-01-12',    45000.00),
+(1,  11, 1,  'Sale', '2026-03-05', 12500000.00),
+(3,  12, 2,  'Sale', '2026-03-08', 35000000.00),
+(5,  13, 4,  'Sale', '2026-03-10', 12000000.00),
+(8,  14, 8,  'Sale', '2026-03-12', 22000000.00),
+(9,  15, 9,  'Sale', '2026-03-14', 18000000.00),
+(11, 16, 10, 'Sale', '2026-03-16', 30000000.00),
+(13, 17, 12, 'Sale', '2026-03-18',  6000000.00),
+(14, 18, 13, 'Sale', '2026-03-20', 11000000.00),
+(16, 19, 15, 'Sale', '2026-03-22', 13500000.00),
+(18, 20, 17, 'Sale', '2026-03-24', 65000000.00);
+
+
+-- Payment — 20 Records (Mix of Full Payments and Installments)
+-- Transaction 1 and Transaction 4 are split into two installments each, 
+-- demonstrating the system's installment-tracking capability. All other transactions show full single payments.
+
+INSERT INTO Payment (TransactionID, PaymentDate, Amount, PaymentMethod) VALUES
+(1,  '2026-01-10',  2000000.00, 'Bank Transfer'), -- Txn 1: Installment 1
+(1,  '2026-02-10',  2500000.00, 'Cheque'),        -- Txn 1: Installment 2
+(2,  '2026-01-15',  8500000.00, 'Bank Transfer'), -- Full Payment
+(3,  '2026-01-20', 15000000.00, 'Cheque'),        -- Full Payment
+(4,  '2026-02-05',  9000000.00, 'Bank Transfer'), -- Txn 4: Installment 1
+(5,  '2026-02-10',  9000000.00, 'Bank Transfer'), -- Full Payment
+(6,  '2026-02-15',  7500000.00, 'Cash'),          -- Full Payment
+(7,  '2026-02-20',  5000000.00, 'Cheque'),        -- Full Payment
+(8,  '2026-03-01', 10000000.00, 'Bank Transfer'), -- Txn 8: Partial
+(9,  '2026-01-05',   120000.00, 'Cash'),          -- Full Rent
+(10, '2026-01-12',    45000.00, 'Bank Transfer'), -- Full Rent
+(11, '2026-03-05', 12500000.00, 'Bank Transfer'), -- Full Payment
+(12, '2026-03-08', 15000000.00, 'Cheque'),        -- Txn 12: Partial
+(13, '2026-03-10', 12000000.00, 'Bank Transfer'), -- Full Payment
+(14, '2026-03-12', 22000000.00, 'Bank Transfer'), -- Full Payment
+(15, '2026-03-14',  9000000.00, 'Cheque'),        -- Txn 15: Partial
+(16, '2026-03-16', 30000000.00, 'Bank Transfer'), -- Full Payment
+(17, '2026-03-18',  6000000.00, 'Cash'),          -- Full Payment
+(18, '2026-03-20', 11000000.00, 'Cheque'),        -- Full Payment
+(19, '2026-03-22', 13500000.00, 'Bank Transfer'); -- Full Payment
+
